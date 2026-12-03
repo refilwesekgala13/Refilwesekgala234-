@@ -1,73 +1,24 @@
-# Learner-Support-Portal
-
-  ## project overview
-   the learner support portal is a web-based system designed to provide learner with streaming access to academic support services,learner resource, essential information,the project aim to deliver a user-friendly platform that enable learner to locate and access the support,this github serves as the sinle source of true for the project
-
-   ## project objective
-   . provide learner with efficient acces to support services
-   . enhance communication between the learner and support services
-   .apply professionl software development practices and git workflow
-   .improve accesibility to learning resource
-
-   ## team member and responsibilities
-    refilwe-
-    nathasa-
-    john-
-    katlego-
-
-   ## Technologies
-   . HTML5
-   .CSS3
-   .JavaScript
-   .Git
-   .GitHub
-
-   ## Development Tools
-   . visual Studio Code
-   .Git bash
-   .figma
-   .GitHub
-
-   ## Repository structure
-   Leraner-support-portal
-  │ ├── README.md ├── CHANGELOG.md ├── LICENSE ├── .gitignore │ ├── docs/ │ ├── Client Brief/ │ ├── Requirements/ │ ├── Research/ │ ├── Meeting Minutes/ │ ├── User Stories/ │ ├── Use Cases/ │ ├── Wireframes/ │ ├── UI Designs/ │ └── Test Plan/ │ ├── designs/ │ ├── Figma Link.md │ ├── UI Mockups/ │ └── Images/ │ ├── src/ │ ├── assets/ │ └── presentation/
 
 
+---
 
-   ##  milestones
+### 6. `README.md` (Architecture, Error Plan, Git Log & Verification)
+```markdown
+# Learner Success Desk (Paper A)
 
-   Week 1: Repository setup & documentation
+## 1. System Flow & Architecture
+`learners.csv` (Input) 
+  → **Validation & Normalisation** (`logic.py`: trims whitespace, checks whole integer 0–100, validates `Standard`/`Funded` and `YYYY-MM-DD`) 
+  → **Calculations & OOP** (`Learner` & `FundedLearner` polymorphic fee calculation, `PASS`/`AT RISK` classification, `registration_date + 14 days`) 
+  → **SQLite Storage** (`database.py`: `learner.db` with `INSERT OR IGNORE` seeding, parameterised CRUD, and rollback protection) 
+  → **GUI, Report & Mini-Game** (`app.py`: Tkinter CRUD table, `report.txt` + `backup.zip`, and Learning Break 1–5 guessing game).
 
-   Week 2: Initial chatbot prototype
+## 2. Two Foreseeable Errors & Mitigations
+1. **Non-numeric or out-of-range quiz marks (e.g., `"abc"`, `75.5`, or `105`):** Mitigated in `validate_and_normalise_record()` and `Learner.quiz_mark` setter by enforcing whole integers in `0..100`, skipping bad CSV rows with reasons, and showing friendly GUI warnings instead of crashing.
+2. **Duplicate primary keys or database constraint violations:** Mitigated in `database.py` using `INSERT OR IGNORE` during starter CSV seeding, catching `sqlite3.IntegrityError` with `conn.rollback()`, and closing connections inside `finally` blocks.
 
-   Week 3: Integration with NLP model
-
-   Week 4: Testing & client feedback
-
-   Week 5: Final delivery
-
-  ## Link
-   
-   github repository- https://github.com/DalitsoRadebe/Learner-Support-Portal.git
-   github project board- https://github.com/users/DalitsoRadebe/projects/1
-   figma-
-
-   
-
-  ## Chagelog
-
-  .new feature
-  .major design change
-  .bug fixes
-  .testing milestones
-  .major project releases
-
-
-   ## Reference
-
-   .client brief
-   .project reguirement
-   .research document
-   .design resource
-   .development resource
-# Refilwesekgala234-
+## 3. Local Git History (`git log --oneline`)
+*(Run the Git commands below in your VS Code terminal and paste your actual output here)*
+```text
+a1b2c3d Complete GUI, SQLite CRUD, reporting, mini-game, and offline API module
+e4f5g6h Initial project setup with starter CSV and core validation logic
