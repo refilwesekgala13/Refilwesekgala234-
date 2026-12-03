@@ -1,6 +1,6 @@
 # Learner Success Desk – Offline Desktop Solution
 
-## 1. System Design & Processing Flow (Task 1.2)
+## 1. System Design & Processing Flow 
 ```text
 [learners.csv] 
       │
@@ -15,7 +15,7 @@
       └──► (4. User Interface) ───────► [Tkinter Desktop GUI] + [Learning Break Mini-Game]
 ```
 
-### Step-by-Step Logic (Pseudocode)
+###  (Pseudocode)
 1. **LAUNCH** the application through `app.py`.
 2. **LOAD** `learners.csv` line by line; clean surrounding whitespace; verify `quiz_mark` is a whole number (0–100), `learner_type` is `Standard` or `Funded`, and `registration_date` matches `YYYY-MM-DD`.
 3. **CREATE** `Learner` or `FundedLearner` instances to compute status (`>= 60` PASS, otherwise AT RISK), follow-up date (`registration + 14 days`), and applicable fee (`R500.00` or `R250.00`).
@@ -29,7 +29,7 @@
 
 ---
 
-## 2. Local Verification & Test Results (Task 6.2)
+## 2. Local Verification & Test Results 
 
 | Scenario | Steps Executed | Anticipated Outcome | Observed Outcome | Result |
 | :--- | :--- | :--- | :--- | :--- |
@@ -40,7 +40,7 @@
 
 ---
 
-## 3. Local Git History (Task 1.3)
+## 3. Local Git History 
 *(Execute the Git commands in your VS Code terminal and paste your `git log --oneline` output below)*
 ```text
 a1b2c3d Implement Tkinter GUI, number-guessing break game, report archiving, and offline API module
