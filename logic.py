@@ -1,24 +1,28 @@
-from array import array
-import csv
-from datetime import datetime, timedelta
-import os
-import zipfile
+"""
+logic.py - Domain models, input sanitisation, data structures, and business
+rules for the Learner Success Desk desktop application.
+"""
 
-# Fixed tuple of application rules/settings (Pass mark, Standard fee, Funded fee, Follow-up days)
-APP_RULES = (60, 500.00, 250.00, 14)
+import csv
+from array import array
+from datetime import date, datetime, timedelta
+
+# Immutable TUPLE holding core system constants and rule thresholds (Task 2.2)
+APP_SETTINGS = ("Learner Success Desk", 60, 14, 500.00, 250.00)
+# Positions: 0=Title, 1=Pass Threshold, 2=Follow-Up Offset (Days), 3=Standard Fee, 4=Funded Fee
 
 
 class Learner:
-    """Base class representing a Standard learner with validated quiz mark."""
+    """Parent class modelling a Standard learner with controlled quiz mark validation."""
 
-    def __init__(self, learner_id: str, name: str, programme: str, quiz_mark: int, registration_date: str):
+    def __init__(self, learner_id: str, name: str, programme: str, quiz_mark: int, reg_date: date):
         self.learner_id = learner_id
         self.name = name
         self.programme = programme
         self._quiz_mark = 0
-        self.quiz_mark = quiz_mark  # Uses property setter for validation
-        self.registration_date = registration_date
+        self.quiz_mark = quiz_mark  # Invokes property setter to enforce 0-100 range
         self.learner_type = "Standard"
+        self.reg_date = reg_date
 
     @property
     def quiz_mark(self) -> int:
@@ -26,215 +30,173 @@ class Learner:
 
     @quiz_mark.setter
     def quiz_mark(self, value: int) -> None:
-        if not isinstance(value, int) or not (0 <= value <= 100):
-            raise ValueError("Quiz mark must be a whole number from 0 to 100.")
+        if not isinstance(value, int) or isinstance(value, bool) or not (0 <= value <= 100):
+            raise ValueError("Quiz mark must be an integer between 0 and 100 inclusive.")
         self._quiz_mark = value
 
     def calculate_fee(self) -> float:
-        """Return standard learner fee."""
-        return APP_RULES[1]
+        """Computes the full tuition fee for a Standard learner."""
+        return float(APP_SETTINGS[3])
 
-    def get_status(self) -> str:
-        """Determine PASS or AT RISK status based on pass threshold."""
-        return "PASS" if self.quiz_mark >= APP_RULES[0] else "AT RISK"
+    def get_outcome(self) -> str:
+        """Evaluates whether the learner achieved PASS or AT RISK status."""
+        return "PASS" if self.quiz_mark >= APP_SETTINGS[1] else "AT RISK"
 
-    def calculate_followup_date(self) -> str:
-        """Calculate registration date plus 14 days."""
-        reg_dt = datetime.strptime(self.registration_date, "%Y-%m-%d").date()
-        followup_dt = reg_dt + timedelta(days=APP_RULES[3])
-        return followup_dt.strftime("%Y-%m-%d")
+    def get_followup_date(self) -> date:
+        """Determines the scheduled follow-up date (14 days after registration)."""
+        return self.reg_date + timedelta(days=APP_SETTINGS[2])
 
     def to_dict(self) -> dict:
-        """Convert learner object into a structured dictionary."""
+        """Exports the learner attributes and computed values as a dictionary."""
         return {
             "learner_id": self.learner_id,
-            "name": self.name,
+            "learner_name": self.name,
             "programme": self.programme,
             "quiz_mark": self.quiz_mark,
             "learner_type": self.learner_type,
-            "registration_date": self.registration_date,
-            "followup_date": self.calculate_followup_date(),
-            "status": self.get_status(),
+            "registration_date": self.reg_date.isoformat(),
+            "followup_date": self.get_followup_date().isoformat(),
+            "outcome": self.get_outcome(),
             "fee": self.calculate_fee(),
         }
 
 
 class FundedLearner(Learner):
-    """Subclass representing a Funded learner with overridden fee calculation."""
+    """Child class modelling a Funded learner eligible for the reduced fee."""
 
-    def __init__(self, learner_id: str, name: str, programme: str, quiz_mark: int, registration_date: str):
-        super().__init__(learner_id, name, programme, quiz_mark, registration_date)
+    def __init__(self, learner_id: str, name: str, programme: str, quiz_mark: int, reg_date: date):
+        super().__init__(learner_id, name, programme, quiz_mark, reg_date)
         self.learner_type = "Funded"
 
     def calculate_fee(self) -> float:
-        """Override fee calculation for funded learners."""
-        return APP_RULES[2]
+        """Overrides parent fee calculation to apply the funded learner rate."""
+        return float(APP_SETTINGS[4])
 
 
-def validate_and_normalise_record(raw_row: dict) -> tuple[bool, Learner | str]:
+def create_learner_object(
+    learner_id: str, name: str, programme: str, quiz_mark: int, learner_type: str, reg_date: date
+) -> Learner:
+    """Instantiates and returns either a FundedLearner or standard Learner object."""
+    if learner_type == "Funded":
+        return FundedLearner(learner_id, name, programme, quiz_mark, reg_date)
+    return Learner(learner_id, name, programme, quiz_mark, reg_date)
+
+
+def validate_and_normalise_row(raw_row: dict) -> tuple[bool, object]:
     """
-    Clean whitespace, validate types/ranges, and instantiate the appropriate Learner object.
-    Returns (True, Learner_instance) or (False, error_reason).
+    Reusable Function 1: Strips leading/trailing spaces, verifies data types and rules,
+    and returns (True, Learner_Instance) or (False, Rejection_Reason).
     """
     try:
         learner_id = str(raw_row.get("learner_id", "")).strip()
-        name = str(raw_row.get("name", "")).strip()
+        name = str(raw_row.get("learner_name", "")).strip()
         programme = str(raw_row.get("programme", "")).strip()
-        raw_mark = str(raw_row.get("quiz_mark", "")).strip()
-        learner_type = str(raw_row.get("learner_type", "")).strip().title()
-        reg_date = str(raw_row.get("registration_date", "")).strip()
+        mark_str = str(raw_row.get("quiz_mark", "")).strip()
+        l_type_raw = str(raw_row.get("learner_type", "")).strip().title()
+        date_str = str(raw_row.get("registration_date", "")).strip()
 
         if not learner_id or not name or not programme:
-            return False, "Missing required text fields (ID, name, or programme)."
+            return False, "Blank required field detected (ID, Name, or Programme)."
 
-        # Validate whole number integer mark
+        if l_type_raw not in ("Standard", "Funded"):
+            return False, f"Unrecognised learner type '{l_type_raw}'. Expected Standard or Funded."
+
+        # Ensure quiz mark converts cleanly to a whole integer
         try:
-            mark_float = float(raw_mark)
-            if not mark_float.is_integer():
-                return False, f"Quiz mark '{raw_mark}' is not a whole number."
-            quiz_mark = int(mark_float)
+            mark_val = int(mark_str)
         except ValueError:
-            return False, f"Invalid numeric quiz mark '{raw_mark}'."
+            return False, f"Quiz mark '{mark_str}' is not a valid integer."
 
-        if not (0 <= quiz_mark <= 100):
-            return False, f"Quiz mark {quiz_mark} out of range (0-100)."
+        if not (0 <= mark_val <= 100):
+            return False, f"Quiz mark {mark_val} falls outside the allowed 0–100 range."
 
-        # Validate learner type
-        if learner_type not in ("Standard", "Funded"):
-            return False, f"Invalid learner type '{learner_type}'. Must be Standard or Funded."
-
-        # Validate YYYY-MM-DD date format
+        # Parse ISO date string (YYYY-MM-DD)
         try:
-            datetime.strptime(reg_date, "%Y-%m-%d")
+            parsed_date = datetime.strptime(date_str, "%Y-%m-%d").date()
         except ValueError:
-            return False, f"Invalid date '{reg_date}'. Expected YYYY-MM-DD."
+            return False, f"Malformed date '{date_str}'. Required format is YYYY-MM-DD."
 
-        # Instantiate polymorphic object
-        if learner_type == "Funded":
-            learner_obj = FundedLearner(learner_id, name, programme, quiz_mark, reg_date)
-        else:
-            learner_obj = Learner(learner_id, name, programme, quiz_mark, reg_date)
-
+        learner_obj = create_learner_object(
+            learner_id, name, programme, mark_val, l_type_raw, parsed_date
+        )
         return True, learner_obj
 
     except Exception as exc:
-        return False, f"Validation error: {exc}"
+        return False, f"Validation failed unexpectedly: {exc}"
 
 
 def calculate_summary_metrics(records: list[dict]) -> dict:
     """
-    Compute PASS/AT RISK counts, distinct programmes, integer mark array stats,
-    and total fees using loops and conditionals.
+    Reusable Function 2: Aggregates pass/risk counts, unique programmes,
+    integer array totals, and cumulative fees from validated learner records.
     """
     pass_count = 0
     at_risk_count = 0
     total_fees = 0.0
-    distinct_programmes = set()
-    marks_array = array("i")  # Signed integer array for validated quiz marks
+    distinct_programmes = set()  # SET storing unique programme names (Task 2.2)
+    marks_array = array("i")     # Typed integer array for quiz marks (Task 2.2)
 
     for rec in records:
         mark = int(rec["quiz_mark"])
         marks_array.append(mark)
-        distinct_programmes.add(rec["programme"])
-        total_fees += float(rec["fee"])
 
-        if rec["status"] == "PASS":
+        # Conditional classification loop (Task 2.3)
+        if mark >= APP_SETTINGS[1]:
             pass_count += 1
-        elif rec["status"] == "AT RISK":
+        elif mark >= 0:
             at_risk_count += 1
+        else:
+            pass
 
-    # Demonstrate sorting accepted records by learner_id
-    sorted_records = sorted(records, key=lambda r: r["learner_id"])
+        distinct_programmes.add(rec["programme"])
+
+        # Calculate fee polymorphically via Learner / FundedLearner instance
+        l_type = rec["learner_type"]
+        reg_d = date.fromisoformat(rec["registration_date"])
+        obj = create_learner_object(
+            rec["learner_id"], rec["learner_name"], rec["programme"], mark, l_type, reg_d
+        )
+        total_fees += obj.calculate_fee()
 
     return {
-        "sorted_records": sorted_records,
+        "total_valid": len(records),
         "pass_count": pass_count,
         "at_risk_count": at_risk_count,
-        "distinct_programmes": distinct_programmes,
+        "distinct_programmes": sorted(distinct_programmes),
         "total_fees": total_fees,
         "marks_count": len(marks_array),
         "marks_sum": sum(marks_array),
     }
 
 
-def import_csv_data(csv_path: str) -> tuple[list[dict], list[str]]:
-    """Read learners.csv via DictReader, returning accepted record dicts and rejection reasons."""
+def process_starter_csv(filepath: str) -> tuple[list[dict], list[str]]:
+    """Parses learners.csv with csv.DictReader, returning sorted valid dicts and rejection notes."""
     accepted_records = []
-    rejected_reasons = []
-
-    if not os.path.exists(csv_path):
-        rejected_reasons.append(f"Starter file '{csv_path}' not found.")
-        return accepted_records, rejected_reasons
+    rejected_logs = []
+    seen_ids = set()
 
     try:
-        with open(csv_path, mode="r", encoding="utf-8-sig", newline="") as file:
-            reader = csv.DictReader(file)
+        with open(filepath, mode="r", encoding="utf-8-sig", newline="") as csv_file:
+            reader = csv.DictReader(csv_file)
             for row_num, row in enumerate(reader, start=2):
-                is_valid, result = validate_and_normalise_record(row)
+                is_valid, result = validate_and_normalise_row(row)
                 if is_valid:
-                    # Polymorphic call: calculate_fee() runs on Learner or FundedLearner
-                    accepted_records.append(result.to_dict())
+                    record_dict = result.to_dict()
+                    if record_dict["learner_id"] in seen_ids:
+                        rejected_logs.append(
+                            f"Line {row_num}: Duplicate learner ID '{record_dict['learner_id']}' ignored."
+                        )
+                    else:
+                        seen_ids.add(record_dict["learner_id"])
+                        accepted_records.append(record_dict)
                 else:
-                    rejected_reasons.append(f"Row {row_num} ({row.get('learner_id', 'UNKNOWN')}): {result}")
-    except (OSError, csv.Error) as exc:
-        rejected_reasons.append(f"CSV read error: {exc}")
+                    rejected_logs.append(f"Line {row_num}: {result}")
+    except FileNotFoundError:
+        rejected_logs.append(f"Missing file: Could not locate '{filepath}'.")
+    except Exception as exc:
+        rejected_logs.append(f"Error reading CSV: {exc}")
 
-    return accepted_records, rejected_reasons
+    # Sort valid records ascending by learner_id (Task 2.2)
+    accepted_records.sort(key=lambda item: item["learner_id"])
+    return accepted_records, rejected_logs
 
-
-def generate_report_and_backup(
-    records: list[dict],
-    rejected_reasons: list[str],
-    report_path: str = "report.txt",
-    zip_path: str = "backup.zip",
-) -> str:
-    """Write report.txt, verify by reading back, append summary line, and zip to backup.zip."""
-    metrics = calculate_summary_metrics(records)
-    formatted_fees = f"R{metrics['total_fees']:,.2f}".replace(",", " ")
-
-    lines = [
-        "====================================================",
-        "        LEARNER SUCCESS DESK - SUMMARY REPORT       ",
-        "====================================================",
-        f"Valid Records Imported : {len(records)}",
-        f"Rejected Records       : {len(rejected_reasons)}",
-        f"PASS Learners          : {metrics['pass_count']}",
-        f"AT RISK Learners       : {metrics['at_risk_count']}",
-        f"Distinct Programmes    : {', '.join(sorted(metrics['distinct_programmes'])) or 'None'}",
-        f"Validated Marks Count  : {metrics['marks_count']} (Sum: {metrics['marks_sum']})",
-        f"Total Accepted Fees    : {formatted_fees}",
-        "----------------------------------------------------",
-        "REJECTED RECORD LOG:",
-    ]
-
-    if rejected_reasons:
-        lines.extend(f" - {reason}" for reason in rejected_reasons)
-    else:
-        lines.append(" - None")
-
-    lines.append("----------------------------------------------------")
-
-    try:
-        # Write initial report
-        with open(report_path, mode="w", encoding="utf-8") as f:
-            f.write("\n".join(lines) + "\n")
-
-        # Read back to confirm existence and append final summary line
-        if os.path.exists(report_path):
-            with open(report_path, mode="r", encoding="utf-8") as f:
-                _ = f.read()
-            with open(report_path, mode="a", encoding="utf-8") as f:
-                f.write(
-                    f"FINAL SUMMARY: {len(records)} active learners | "
-                    f"PASS={metrics['pass_count']} | AT RISK={metrics['at_risk_count']} | "
-                    f"Total Fees={formatted_fees}\n"
-                )
-
-        # Create backup.zip containing report.txt
-        with zipfile.ZipFile(zip_path, mode="w", compression=zipfile.ZIP_DEFLATED) as zf:
-            zf.write(report_path, arcname=os.path.basename(report_path))
-
-        return f"Report saved to '{report_path}' and archived in '{zip_path}'."
-    except OSError as exc:
-        return f"File/Archive error: {exc}"
-    
